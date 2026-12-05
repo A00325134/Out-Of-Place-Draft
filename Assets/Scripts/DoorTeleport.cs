@@ -10,8 +10,13 @@ public class DoorTeleport : MonoBehaviour
     [Header("References")]
     public WorldRotation worldRotation;
     public Transform destination;
+    public ScreenFader screenFader;
 
-    private BoxCollider interactionZone;
+    [Header("Rotation Gate")]
+    [Min(0)] public int rotationsRequired = 1;
+    [Min(0)] public int memoryFragmentsRequired;
+    [TextArea(1, 2)] public string lockedMessage = "The passage is still folded into the wall. Turn the chamber first.";
+    public RotationHUD rotationHUD;
 
     private HashSet<Collider> playerColliders =
         new HashSet<Collider>();
@@ -21,9 +26,16 @@ public class DoorTeleport : MonoBehaviour
 
     private void Awake()
     {
-        interactionZone = GetComponent<BoxCollider>();
+        GetComponent<BoxCollider>().isTrigger = true;
 
-        interactionZone.isTrigger = true;
+        if (rotationHUD == null)
+            rotationHUD = FindAnyObjectByType<RotationHUD>();
+
+        if (screenFader == null && worldRotation != null)
+        {
+            screenFader =
+                worldRotation.GetComponent<ScreenFader>();
+        }
     }
 
     private void OnTriggerEnter(Collider other)
@@ -32,7 +44,6 @@ public class DoorTeleport : MonoBehaviour
             return;
 
         playerColliders.Add(other);
-
         playerInside = true;
     }
 
@@ -42,7 +53,6 @@ public class DoorTeleport : MonoBehaviour
             return;
 
         playerColliders.Remove(other);
-
         playerInside = playerColliders.Count > 0;
     }
 
@@ -65,13 +75,28 @@ public class DoorTeleport : MonoBehaviour
             worldRotation == null ||
             worldRotation.player == null ||
             destination == null ||
-            worldRotation.IsRotating)
+            worldRotation.IsBusy)
             return;
 
-        // Press V to enter the doorway.
         if (Keyboard.current != null &&
             Keyboard.current.vKey.wasPressedThisFrame)
         {
+            RotationArea area = worldRotation.CurrentArea;
+            int memories = area != null ? area.CollectedMemoryFragments : 0;
+            if (memories < memoryFragmentsRequired)
+            {
+                if (rotationHUD != null)
+                    rotationHUD.ShowHint($"The threshold needs {memoryFragmentsRequired - memories} more memory fragment(s).");
+                return;
+            }
+
+            if (worldRotation.RotationsUsedInArea < rotationsRequired)
+            {
+                if (rotationHUD != null)
+                    rotationHUD.ShowHint(lockedMessage);
+                return;
+            }
+
             StartCoroutine(TeleportSequence());
         }
     }
@@ -80,51 +105,87 @@ public class DoorTeleport : MonoBehaviour
     {
         isTeleporting = true;
 
-        // Step 1: Reset the entire world's orientation.
-        yield return worldRotation.ResetWorldRotation();
+        worldRotation.SetTransitionLock(true);
 
-        // Step 2: Get the player.
         Transform player = worldRotation.player;
 
-        // Step 3: Find the Character Controller.
+        StarterAssets.ThirdPersonController movement =
+            player.GetComponentInParent<
+                StarterAssets.ThirdPersonController>();
+
+        if (movement == null)
+        {
+            movement = player.GetComponentInChildren<
+                StarterAssets.ThirdPersonController>(true);
+        }
+
         CharacterController controller =
-            player.GetComponent<CharacterController>();
+            player.GetComponentInParent<CharacterController>();
 
         if (controller == null)
         {
-            controller =
-                player.GetComponentInChildren<CharacterController>();
+            controller = player.GetComponentInChildren<
+                CharacterController>(true);
         }
 
-        // Step 4: Temporarily disable player collision.
+        // Stop the player moving during the fade.
+        if (movement != null)
+            movement.enabled = false;
+
+        Debug.Log("DOOR TELEPORT STARTED");
+
+        if (screenFader != null)
+            yield return screenFader.FadeOut();
+
+        yield return new WaitForSecondsRealtime(0.1f);
+
+        // Disable collision safely.
         if (controller != null)
             controller.enabled = false;
 
-        // Step 5: Teleport player to destination.
+        // Reset world while the screen is black.
+        yield return worldRotation.ResetWorldRotation();
+
+        // Move player to destination.
         player.SetPositionAndRotation(
             destination.position,
             destination.rotation
         );
 
+        var cameraLook = player.GetComponentInChildren<SliceCameraLook>(true);
+        if (cameraLook != null)
+            cameraLook.SetFacing(destination.rotation);
+
         Physics.SyncTransforms();
 
-        // Step 6: Restore player collision.
+        // Restore collision.
         if (controller != null)
             controller.enabled = true;
 
-        // Step 7: Clear old doorway detection.
         playerColliders.Clear();
-
         playerInside = false;
 
-        Debug.Log("World reset and player teleported!");
+        // Allow physics and destination triggers to update.
+        yield return new WaitForFixedUpdate();
+
+        // Restore player movement.
+        if (movement != null)
+            movement.enabled = true;
+
+        // Reveal the new room.
+        if (screenFader != null)
+            yield return screenFader.FadeIn();
+
+        worldRotation.SetTransitionLock(false);
 
         isTeleporting = false;
+
+        Debug.Log("DOOR TELEPORT COMPLETE");
     }
 
     private void OnDisable()
     {
-        playerInside = false;
         playerColliders.Clear();
+        playerInside = false;
     }
 }

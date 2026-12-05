@@ -69,6 +69,10 @@ namespace StarterAssets
         [Tooltip("How far in degrees can you move the camera down")]
         public float BottomClamp = -30.0f;
 
+        [Tooltip("Mouse and stick look sensitivity. Lower values make the camera slower.")]
+        [Range(0.05f, 1.5f)]
+        public float LookSensitivity = 0.22f;
+
         [Tooltip("Additional degress to override the camera. Useful for fine tuning camera position when locked")]
         public float CameraAngleOverride = 0.0f;
 
@@ -109,6 +113,12 @@ namespace StarterAssets
         private const float _threshold = 0.01f;
 
         private bool _hasAnimator;
+
+        public void ResetVerticalVelocity()
+        {
+            _verticalVelocity = 0f;
+            _fallTimeoutDelta = FallTimeout;
+        }
 
         private bool IsCurrentDeviceMouse
         {
@@ -198,8 +208,8 @@ namespace StarterAssets
                 //Don't multiply mouse input by Time.deltaTime;
                 float deltaTimeMultiplier = IsCurrentDeviceMouse ? 1.0f : Time.deltaTime;
 
-                _cinemachineTargetYaw += _input.look.x * deltaTimeMultiplier;
-                _cinemachineTargetPitch += _input.look.y * deltaTimeMultiplier;
+                _cinemachineTargetYaw += _input.look.x * LookSensitivity * deltaTimeMultiplier;
+                _cinemachineTargetPitch += _input.look.y * LookSensitivity * deltaTimeMultiplier;
             }
 
             // clamp our rotations so our values are limited 360 degrees

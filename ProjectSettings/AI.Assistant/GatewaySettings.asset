@@ -1,0 +1,18 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &1
+MonoBehaviour:
+  m_ObjectHideFlags: 53
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 0}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Assistant.Editor:Unity.AI.Assistant.Editor:GatewayProjectSettings
+  m_ProviderWorkingDirs:
+  - providerId: codex
+    workingDir: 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
+  m_IncludeDefaultAgentsMd: 1

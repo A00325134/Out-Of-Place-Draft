@@ -2,6 +2,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using System.Collections;
+using System;
 
 public class WorldRotation : MonoBehaviour
 {
@@ -19,6 +20,7 @@ public class WorldRotation : MonoBehaviour
     public Transform worldRoot;
     public Transform player;
     public Transform cameraTransform;
+    public ScreenFader screenFader;
 
     [Header("Rotation Settings")]
     public float rotationAngle = 90f;
@@ -30,37 +32,72 @@ public class WorldRotation : MonoBehaviour
     public InputActionReference rotateForwardAction;
     public InputActionReference rotateBackwardAction;
 
-    [Header("Rotation Restrictions")]
+    [Header("Current Rotation Rules")]
     public RotationDirection allowedRotations =
         RotationDirection.Left |
         RotationDirection.Right |
         RotationDirection.Forward |
         RotationDirection.Backward;
 
+    [Header("Starting Rotation Rules")]
+    public RotationDirection startingAllowedRotations =
+        RotationDirection.Right;
+
+    public int startingMaxRotations = 1;
+
+    [Header("Level Reset")]
+    public Key resetLevelKey = Key.Backspace;
+
     private bool isRotating = false;
+    private bool isTransitioning = false;
+
+    private int rotationsRemaining = -1;
+    private int rotationsUsedInArea;
+    private RotationArea currentArea;
+    private RotationArea lastArea;
     private Vector3 lastFacing = Vector3.forward;
 
-    // Original world transform
+    public bool IsRotating => isRotating;
+    public bool IsBusy => isRotating || isTransitioning;
+    public int RotationsRemaining => rotationsRemaining;
+    public int RotationsUsedInArea => rotationsUsedInArea;
+    public RotationArea CurrentArea => currentArea;
+    public event Action RulesChanged;
+
+    public void NotifyRulesChanged() => RulesChanged?.Invoke();
+
     private Vector3 initialWorldPosition;
     private Quaternion initialWorldRotation;
-    private bool initialTransformCaptured = false;
 
-    public bool IsRotating => isRotating;
+    private Vector3 initialPlayerPosition;
+    private Quaternion initialPlayerRotation;
+
+    private bool initialTransformCaptured = false;
 
     private void Awake()
     {
-        CaptureInitialWorldTransform();
-    }
+        if (screenFader == null)
+            screenFader = GetComponent<ScreenFader>();
 
-    private void CaptureInitialWorldTransform()
-    {
-        if (worldRoot == null)
-            return;
+        if (worldRoot != null)
+        {
+            initialWorldPosition = worldRoot.position;
+            initialWorldRotation = worldRoot.rotation;
+        }
 
-        initialWorldPosition = worldRoot.position;
-        initialWorldRotation = worldRoot.rotation;
+        if (player != null)
+        {
+            initialPlayerPosition = player.position;
+            initialPlayerRotation = player.rotation;
+        }
 
-        initialTransformCaptured = true;
+        initialTransformCaptured =
+            worldRoot != null && player != null;
+
+        SetRotationRules(
+            startingAllowedRotations,
+            startingMaxRotations
+        );
     }
 
     private void OnEnable()
@@ -95,12 +132,22 @@ public class WorldRotation : MonoBehaviour
 
     private void Update()
     {
-        if (isRotating)
-            return;
+        if (Keyboard.current != null &&
+            Keyboard.current[resetLevelKey].wasPressedThisFrame)
+        {
+            if (!IsBusy)
+                StartCoroutine(ResetLevel());
 
-        if (worldRoot == null ||
+            return;
+        }
+
+        if (IsBusy ||
+            worldRoot == null ||
             player == null ||
             cameraTransform == null)
+            return;
+
+        if (rotationsRemaining == 0)
             return;
 
         bool rotateLeft =
@@ -119,73 +166,97 @@ public class WorldRotation : MonoBehaviour
             rotateBackwardAction != null &&
             rotateBackwardAction.action.WasPressedThisFrame();
 
-        if (rotateLeft)
+        if (rotateLeft &&
+            IsRotationAllowed(RotationDirection.Left))
         {
-            if (!IsRotationAllowed(RotationDirection.Left))
-                return;
-
-            Vector3 facing = GetSnappedFacing();
-
             StartCoroutine(
-                RotateWorld(facing, rotationAngle)
+                RotateWorld(GetSnappedFacing(), rotationAngle)
             );
-
             return;
         }
 
-        if (rotateRight)
+        if (rotateRight &&
+            IsRotationAllowed(RotationDirection.Right))
         {
-            if (!IsRotationAllowed(RotationDirection.Right))
-                return;
-
-            Vector3 facing = GetSnappedFacing();
-
             StartCoroutine(
-                RotateWorld(facing, -rotationAngle)
+                RotateWorld(GetSnappedFacing(), -rotationAngle)
             );
-
             return;
         }
 
-        if (rotateForward)
+        if (rotateForward &&
+            IsRotationAllowed(RotationDirection.Forward))
         {
-            if (!IsRotationAllowed(RotationDirection.Forward))
-                return;
-
             Vector3 facing = GetSnappedFacing();
-
-            Vector3 right =
-                Vector3.Cross(Vector3.up, facing);
+            Vector3 axis = Vector3.Cross(Vector3.up, facing);
 
             StartCoroutine(
-                RotateWorld(right, rotationAngle)
+                RotateWorld(axis, rotationAngle)
             );
-
             return;
         }
 
-        if (rotateBackward)
+        if (rotateBackward &&
+            IsRotationAllowed(RotationDirection.Backward))
         {
-            if (!IsRotationAllowed(RotationDirection.Backward))
-                return;
-
             Vector3 facing = GetSnappedFacing();
-
-            Vector3 right =
-                Vector3.Cross(Vector3.up, facing);
+            Vector3 axis = Vector3.Cross(Vector3.up, facing);
 
             StartCoroutine(
-                RotateWorld(right, -rotationAngle)
+                RotateWorld(axis, -rotationAngle)
             );
-
-            return;
         }
     }
 
     private bool IsRotationAllowed(
         RotationDirection direction)
     {
-        return (allowedRotations & direction) != 0;
+        if ((allowedRotations & direction) == 0 || rotationsRemaining == 0)
+            return false;
+
+        if (currentArea != null && !currentArea.IsPlayerAtRotationAnchor(player))
+        {
+            GetComponent<RotationHUD>()?.ShowHint("Stand on the brass compass to turn the room.");
+            return false;
+        }
+
+        return true;
+    }
+
+    public void SetRotationRules(
+        RotationDirection directions,
+        int maxRotations)
+    {
+        allowedRotations = directions;
+
+        rotationsRemaining =
+            maxRotations < 0 ? -1 : maxRotations;
+
+        RulesChanged?.Invoke();
+    }
+
+    public void EnterRotationArea(RotationArea area)
+    {
+        if (area == null)
+            return;
+
+        currentArea = area;
+        if (lastArea != area)
+        {
+            rotationsUsedInArea = 0;
+            lastArea = area;
+            SetRotationRules(area.allowedRotations, area.maxRotations);
+        }
+        else
+        {
+            RulesChanged?.Invoke();
+        }
+    }
+
+    public void LeaveRotationArea(RotationArea area)
+    {
+        if (currentArea == area)
+            currentArea = null;
     }
 
     public void SetAllowedRotations(
@@ -196,11 +267,18 @@ public class WorldRotation : MonoBehaviour
 
     public void AllowAllRotations()
     {
-        allowedRotations =
+        SetRotationRules(
             RotationDirection.Left |
             RotationDirection.Right |
             RotationDirection.Forward |
-            RotationDirection.Backward;
+            RotationDirection.Backward,
+            -1
+        );
+    }
+
+    public void SetTransitionLock(bool locked)
+    {
+        isTransitioning = locked;
     }
 
     private Vector3 GetSnappedFacing()
@@ -216,17 +294,13 @@ public class WorldRotation : MonoBehaviour
         if (Mathf.Abs(forward.x) > Mathf.Abs(forward.z))
         {
             lastFacing = new Vector3(
-                Mathf.Sign(forward.x),
-                0f,
-                0f
+                Mathf.Sign(forward.x), 0f, 0f
             );
         }
         else
         {
             lastFacing = new Vector3(
-                0f,
-                0f,
-                Mathf.Sign(forward.z)
+                0f, 0f, Mathf.Sign(forward.z)
             );
         }
 
@@ -238,6 +312,12 @@ public class WorldRotation : MonoBehaviour
         float angle)
     {
         isRotating = true;
+
+        if (rotationsRemaining > 0)
+            rotationsRemaining--;
+
+        rotationsUsedInArea++;
+        RulesChanged?.Invoke();
 
         Vector3 pivot = player.position;
 
@@ -257,16 +337,13 @@ public class WorldRotation : MonoBehaviour
             float smooth =
                 Mathf.SmoothStep(0f, 1f, progress);
 
-            float currentAngle =
-                angle * smooth;
+            float currentAngle = angle * smooth;
 
             float difference =
                 currentAngle - previousAngle;
 
             worldRoot.RotateAround(
-                pivot,
-                axis,
-                difference
+                pivot, axis, difference
             );
 
             previousAngle = currentAngle;
@@ -277,9 +354,7 @@ public class WorldRotation : MonoBehaviour
         }
 
         worldRoot.RotateAround(
-            pivot,
-            axis,
-            angle - previousAngle
+            pivot, axis, angle - previousAngle
         );
 
         Physics.SyncTransforms();
@@ -287,16 +362,12 @@ public class WorldRotation : MonoBehaviour
         isRotating = false;
     }
 
-    // Reset the world to its original position and rotation.
+    // Used by doorway transitions.
     public IEnumerator ResetWorldRotation()
     {
-        if (worldRoot == null)
-            yield break;
-
-        if (!initialTransformCaptured)
-            CaptureInitialWorldTransform();
-
-        if (!initialTransformCaptured)
+        if (!initialTransformCaptured ||
+            worldRoot == null ||
+            isRotating)
             yield break;
 
         isRotating = true;
@@ -344,5 +415,104 @@ public class WorldRotation : MonoBehaviour
         Physics.SyncTransforms();
 
         isRotating = false;
+    }
+
+    // Find and safely disable player movement.
+    private void SetPlayerMovement(bool enabledState)
+    {
+        StarterAssets.ThirdPersonController movement =
+            player.GetComponentInParent<
+                StarterAssets.ThirdPersonController>();
+
+        if (movement == null)
+        {
+            movement = player.GetComponentInChildren<
+                StarterAssets.ThirdPersonController>(true);
+        }
+
+        CharacterController controller =
+            player.GetComponentInParent<CharacterController>();
+
+        if (controller == null)
+        {
+            controller = player.GetComponentInChildren<
+                CharacterController>(true);
+        }
+
+        if (!enabledState)
+        {
+            // Stop movement before disabling the collider.
+            if (movement != null)
+                movement.enabled = false;
+
+            if (controller != null)
+                controller.enabled = false;
+        }
+        else
+        {
+            // Restore collision before movement.
+            if (controller != null)
+                controller.enabled = true;
+
+            if (movement != null)
+                movement.enabled = true;
+        }
+    }
+
+    // Full reset with screen fade.
+    public IEnumerator ResetLevel()
+    {
+        if (IsBusy || !initialTransformCaptured)
+            yield break;
+
+        isTransitioning = true;
+
+        if (screenFader != null)
+            yield return screenFader.FadeOut();
+
+        yield return new WaitForSecondsRealtime(0.1f);
+
+        SetPlayerMovement(false);
+
+        yield return ResetWorldRotation();
+
+        player.SetPositionAndRotation(
+            initialPlayerPosition,
+            initialPlayerRotation
+        );
+
+        // Reset all room trigger states.
+        RotationArea[] areas =
+            FindObjectsByType<RotationArea>();
+
+        foreach (RotationArea area in areas)
+            area.ResetAreaState();
+
+        foreach (MemoryFragment fragment in FindObjectsByType<MemoryFragment>())
+            fragment.ResetFragment();
+
+        SetRotationRules(
+            startingAllowedRotations,
+            startingMaxRotations
+        );
+
+        lastFacing = Vector3.forward;
+        rotationsUsedInArea = 0;
+        currentArea = null;
+        lastArea = null;
+
+        Physics.SyncTransforms();
+
+        // Wait before allowing the movement script to update.
+        yield return new WaitForFixedUpdate();
+
+        SetPlayerMovement(true);
+
+        if (screenFader != null)
+            yield return screenFader.FadeIn();
+
+        isTransitioning = false;
+
+        Debug.Log("LEVEL RESET COMPLETE!");
     }
 }
