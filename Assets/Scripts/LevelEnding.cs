@@ -28,9 +28,15 @@ public class LevelEnding : MonoBehaviour
             playerInside = true;
             RotationArea area = worldRotation != null ? worldRotation.CurrentArea : null;
             if (area != null && area.CollectedMemoryFragments < memoryFragmentsRequired)
-                hud?.ShowHint("The quiet doorway needs three memories and two turns.");
+            {
+                int missing = memoryFragmentsRequired - area.CollectedMemoryFragments;
+                hud?.ShowHint($"The quiet doorway needs {missing} more memory fragment{(missing == 1 ? "" : "s")}.");
+            }
             else if (worldRotation != null && worldRotation.RotationsUsedInArea < rotationsRequired)
-                hud?.ShowHint("Two turns. Then the last threshold can open.");
+            {
+                int missing = rotationsRequired - worldRotation.RotationsUsedInArea;
+                hud?.ShowHint($"The quiet doorway needs {missing} more turn{(missing == 1 ? "" : "s")}.");
+            }
             else
                 hud?.ShowHint("V   CROSS THE LAST THRESHOLD");
         }
@@ -43,14 +49,27 @@ public class LevelEnding : MonoBehaviour
 
     private void Update()
     {
-        RotationArea area = worldRotation != null ? worldRotation.CurrentArea : null;
-        if (!playerInside || completing || worldRotation == null || hud == null ||
-            worldRotation.RotationsUsedInArea < rotationsRequired || area == null ||
-            area.CollectedMemoryFragments < memoryFragmentsRequired || Keyboard.current == null)
-            return;
+        if (Keyboard.current != null &&
+            Keyboard.current.vKey.wasPressedThisFrame)
+            TryComplete();
+    }
 
-        if (Keyboard.current.vKey.wasPressedThisFrame)
-            StartCoroutine(CompleteSlice());
+    public bool TryComplete()
+    {
+        RotationArea area = worldRotation != null ? worldRotation.CurrentArea : null;
+        if (!playerInside || completing || worldRotation == null ||
+            worldRotation.RotationsUsedInArea < rotationsRequired || area == null ||
+            area.CollectedMemoryFragments < memoryFragmentsRequired)
+            return false;
+
+        StartCoroutine(CompleteSlice());
+        return true;
+    }
+
+    public void ResetEnding()
+    {
+        playerInside = false;
+        completing = false;
     }
 
     private bool IsPlayer(Collider other)
@@ -62,10 +81,12 @@ public class LevelEnding : MonoBehaviour
     private IEnumerator CompleteSlice()
     {
         completing = true;
+        worldRotation.SetTransitionLock(true);
         if (screenFader != null)
             yield return screenFader.FadeOut();
-        hud.ShowEnding();
+        hud?.ShowEnding();
         if (screenFader != null)
             yield return screenFader.FadeIn();
+        worldRotation.SetTransitionLock(false);
     }
 }

@@ -43,7 +43,7 @@ public static class RebuildOutOfPlaceLevels
         if (hud == null) hud = worldRotation.gameObject.AddComponent<RotationHUD>();
         ClearRoot(worldRotation.worldRoot);
         worldRotation.worldRoot.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
-        worldRotation.player.SetPositionAndRotation(new Vector3(0f, 1.05f, -17f), Quaternion.identity);
+        worldRotation.player.SetPositionAndRotation(new Vector3(0f, 0.05f, -17f), Quaternion.identity);
         worldRotation.rotationAngle = 90f;
         worldRotation.rotationDuration = 0.9f;
         worldRotation.startingAllowedRotations = WorldRotation.RotationDirection.Right;
@@ -54,20 +54,21 @@ public static class RebuildOutOfPlaceLevels
             WorldRotation.RotationDirection.Right,
             new[] { new Vector3(Half, 2f, -6f), new Vector3(Half, 4.2f, 0f), new Vector3(Half, 6.4f, 6f) },
             new[] { "The shelves leaned toward the tide.", "I kept your place beside the window.", "The door was here before the house." },
-            out var entry, out _);
+            out var entry, out _, out _);
 
         BuildLevel(worldRotation, palette, 66f, 2, "THE UNREMEMBERED CONSERVATORY",
             "The quiet door is across a drowned glasshouse. Reach the west compass, roll left, and follow the lowered trellis to what the room kept.",
             WorldRotation.RotationDirection.Left,
             new[] { new Vector3(-Half, 2f, -6f), new Vector3(-Half, 4.2f, 0f), new Vector3(-Half, 6.4f, 6f) },
             new[] { "The glass never showed the same season twice.", "Someone watered the empty chair.", "I heard the house breathing under the roots." },
-            out _, out _);
+            out _, out _, out var secondArea);
 
         var arrival = new GameObject("Arrival — conservatory gallery").transform;
         arrival.SetParent(worldRotation.transform, false);
-        arrival.localPosition = new Vector3(66f, 1.05f, -17f);
+        arrival.localPosition = new Vector3(66f, 0.05f, -17f);
         arrival.localRotation = Quaternion.identity;
         entry.destination = arrival;
+        entry.destinationArea = secondArea;
 
         var playerController = worldRotation.player.GetComponentInChildren<StarterAssets.ThirdPersonController>(true);
         if (playerController != null)
@@ -77,7 +78,7 @@ public static class RebuildOutOfPlaceLevels
             playerController.RotationSmoothTime = 0.18f;
             playerController.SpeedChangeRate = 7.5f;
             playerController.LookSensitivity = 0.12f;
-            playerController.LockCameraPosition = false;
+            playerController.LockCameraPosition = true;
             PrefabUtility.RecordPrefabInstancePropertyModifications(playerController);
         }
 
@@ -90,7 +91,7 @@ public static class RebuildOutOfPlaceLevels
         PrefabUtility.RecordPrefabInstancePropertyModifications(fallRecovery);
 
         ConfigureLightStory(palette);
-        foreach (var door in worldRotation.worldRoot.GetComponentsInChildren<DoorTeleport>(true))
+        foreach (var door in worldRotation.GetComponentsInChildren<DoorTeleport>(true))
         {
             door.worldRotation = worldRotation;
             door.rotationHUD = hud;
@@ -106,13 +107,14 @@ public static class RebuildOutOfPlaceLevels
 
     private static GameObject BuildLevel(WorldRotation manager, Palette p, float x, int number, string title,
         string objective, WorldRotation.RotationDirection allowed, Vector3[] fragments, string[] captions,
-        out DoorTeleport transitionDoor, out LevelEnding ending)
+        out DoorTeleport transitionDoor, out LevelEnding ending, out RotationArea levelArea)
     {
         var level = new GameObject(number.ToString("00") + " — " + title);
         level.transform.SetParent(manager.worldRoot, false);
         level.transform.localPosition = new Vector3(x, 0f, 0f);
 
         BuildRoomShell(level.transform, p, number);
+        BuildStablePool(manager.transform, p, x, number);
         AddDecor(level.transform, p, number);
         BuildTurnSurface(level.transform, p, number);
         var areaObject = new GameObject("Rotation rules — " + title, typeof(BoxCollider), typeof(RotationArea));
@@ -122,6 +124,7 @@ public static class RebuildOutOfPlaceLevels
         areaTrigger.isTrigger = true;
         areaTrigger.size = new Vector3(52f, 14f, 52f);
         var area = areaObject.GetComponent<RotationArea>();
+        levelArea = area;
         area.worldRotation = manager;
         area.areaTitle = number.ToString("00") + "   /   " + title;
         area.objective = objective;
@@ -182,18 +185,12 @@ public static class RebuildOutOfPlaceLevels
 
     private static void BuildRoomShell(Transform root, Palette p, int stage)
     {
-        // Broad side galleries stop well short of the drowned center. The side wall must fold
-        // down to connect them to the fixed doorway hanging over the well.
         Cube(root, "South gallery — arrival shore", new Vector3(0, -0.3f, -14f), new Vector3(40, 0.6f, 12f), p.floor);
         Cube(root, "North gallery — quiet shore", new Vector3(0, -0.3f, 14f), new Vector3(40, 0.6f, 12f), p.floor);
-        Cube(root, "Pool below — dark mirror", new Vector3(0, -8.4f, 0f), new Vector3(40, 0.25f, 16f), p.water, false);
-
-        // Four surfaces remain visible at once; the east/west surface is the route across the void.
-        Cube(root, "East wall — rotating walk", new Vector3(Half, 7f, 0f), new Vector3(0.6f, 14f, 40f), p.wall);
-        Cube(root, "West wall — rotating walk", new Vector3(-Half, 7f, 0f), new Vector3(0.6f, 14f, 40f), p.wall);
-        Cube(root, "North wall — veiled glass", new Vector3(0f, 7f, Half), new Vector3(40f, 14f, 0.6f), p.wall);
-        Cube(root, "South wall — faded archive", new Vector3(0f, 7f, -Half), new Vector3(40f, 14f, 0.6f), p.wall);
-        // A broken open canopy keeps the room bright and avoids a solid roof becoming a wall when rolled.
+        Cube(root, "East wall — rotating walk", new Vector3(Half + 0.3f, 7f, 0f), new Vector3(0.6f, 14f, 40f), p.wall);
+        Cube(root, "West wall — rotating walk", new Vector3(-Half - 0.3f, 7f, 0f), new Vector3(0.6f, 14f, 40f), p.wall);
+        BuildSplitEndWall(root, p, Half, "North gallery arch");
+        BuildSplitEndWall(root, p, -Half, "South gallery arch");
 
         for (int z = -18; z <= 18; z += 4)
         {
@@ -202,19 +199,28 @@ public static class RebuildOutOfPlaceLevels
         }
         for (int z = -16; z <= 16; z += 8)
         {
-            Cube(root, "Broken canopy rib", new Vector3(0f, 13.5f, z), new Vector3(40f, 0.16f, 0.22f), p.trim, false);
+            Cube(root, "Broken canopy rib — supported on side walls", new Vector3(0f, 13.5f, z), new Vector3(40f, 0.16f, 0.22f), p.trim, false);
         }
 
         BuildWallBands(root, p);
         BuildGlassLights(root, p, stage);
     }
 
+    private static void BuildStablePool(Transform parent, Palette p, float roomX, int stage)
+    {
+        string poolName = stage == 1 ? "Still water — safe crossing" : "Conservatory pool — safe crossing";
+        Transform previous = parent.Find(poolName);
+        if (previous != null)
+            UnityEngine.Object.DestroyImmediate(previous.gameObject);
+        Cube(parent, poolName, new Vector3(roomX, -0.18f, 0f), new Vector3(50f, 0.36f, 16f), p.water);
+    }
+
     private static void BuildSplitEndWall(Transform root, Palette p, float z, string label)
     {
-        Cube(root, label + " — left pier", new Vector3(-9.15f, 7f, z), new Vector3(11.7f, 14f, 0.6f), p.wall);
-        Cube(root, label + " — right pier", new Vector3(9.15f, 7f, z), new Vector3(11.7f, 14f, 0.6f), p.wall);
+        Cube(root, label + " — left pier", new Vector3(-11.5f, 7f, z), new Vector3(16.4f, 14f, 0.6f), p.wall);
+        Cube(root, label + " — right pier", new Vector3(11.5f, 7f, z), new Vector3(16.4f, 14f, 0.6f), p.wall);
         Cube(root, label + " — lintel", new Vector3(0, 11.15f, z), new Vector3(6.6f, 5.7f, 0.6f), p.wall);
-        Cube(root, label + " — low sill", new Vector3(0, 0.25f, z), new Vector3(6.6f, 0.5f, 0.6f), p.trim);
+        Cube(root, label + " — low sill", new Vector3(0, 0.07f, z), new Vector3(6.6f, 0.14f, 0.6f), p.trim);
     }
 
     private static void BuildThresholdFrame(Transform root, Palette p, float z, string label)
@@ -229,8 +235,8 @@ public static class RebuildOutOfPlaceLevels
     {
         for (int y = 1; y <= 12; y += 3)
         {
-            Cube(root, "East wall brass seam", new Vector3(Half - 0.32f, y, 0f), new Vector3(0.08f, 0.09f, 29f), p.brass, false);
-            Cube(root, "West wall brass seam", new Vector3(-Half + 0.32f, y, 0f), new Vector3(0.08f, 0.09f, 29f), p.brass, false);
+            Cube(root, "East wall brass seam", new Vector3(Half, y, 0f), new Vector3(0.08f, 0.09f, 29f), p.brass, false);
+            Cube(root, "West wall brass seam", new Vector3(-Half, y, 0f), new Vector3(0.08f, 0.09f, 29f), p.brass, false);
         }
         for (int x = -12; x <= 12; x += 4)
         {
@@ -241,31 +247,14 @@ public static class RebuildOutOfPlaceLevels
 
     private static void BuildTurnSurface(Transform root, Palette p, int stage)
     {
-        float targetX = stage == 1 ? Half - 0.32f : -Half + 0.32f;
-        string rollKey = stage == 1 ? "E / ROLL RIGHT" : "Q / ROLL LEFT";
-        Cube(root, "Turn mark — stand at the wall", new Vector3(stage == 1 ? Half - 0.8f : -Half + 0.8f, 0.045f, -8.8f),
-            new Vector3(2.4f, 0.09f, 2.4f), p.memory, false);
-        AddWorldText(root, "LOOK UP.\n" + rollKey, new Vector3(stage == 1 ? Half - 1.8f : -Half + 1.8f, 2.1f, -7.7f),
-            stage == 1 ? Quaternion.Euler(0, -90, 0) : Quaternion.Euler(0, 90, 0), p.paper, 0.55f, new Vector2(4.2f, 1.8f));
-
-        // Etched ladders sit on the wall and become walkable bands when that wall is rolled down.
-        for (int row = 0; row < 5; row++)
-        {
-            float y = 1.2f + row * 2.1f;
-            for (int col = 0; col < 5; col++)
-            {
-                float z = -11f + col * 5.2f + (row % 2) * 1.1f;
-                Cube(root, "Raised wall shelf — turning path", new Vector3(targetX, y, z), new Vector3(0.42f, 0.18f, 3.8f),
-                    (row + col) % 3 == 0 ? p.paper : p.trim);
-                Cube(root, "Shelf brass nose", new Vector3(stage == 1 ? Half - 0.57f : -Half + 0.57f, y + 0.12f, z),
-                    new Vector3(0.06f, 0.055f, 3.7f), p.brass, false);
-            }
-        }
-
+        float wallFace = stage == 1 ? Half - 0.02f : -Half + 0.02f;
+        Cube(root, "Brass wayfinding line — turns with the wall",
+            new Vector3(wallFace, 0.5f, 0f), new Vector3(0.035f, 0.055f, 35f), p.brass, false);
     }
 
     private static void BuildFragment(Transform root, RotationArea area, Palette p, Vector3 position, string caption, int index, int stage)
     {
+        position.x = stage == 1 ? Half - 0.3f : -Half + 0.3f;
         var fragment = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         fragment.name = "Memory " + index.ToString("00") + " — " + caption;
         fragment.transform.SetParent(root, false);
@@ -279,14 +268,32 @@ public static class RebuildOutOfPlaceLevels
         var glow = fragment.AddComponent<Light>();
         glow.type = LightType.Point;
         glow.color = stage == 1 ? new Color(1f, 0.69f, 0.35f) : new Color(0.48f, 1f, 0.78f);
-        glow.intensity = 2.4f;
-        glow.range = 9f;
+        glow.intensity = 1.6f;
+        glow.range = 6f;
         glow.shadows = LightShadows.None;
         var so = new SerializedObject(memory);
         so.FindProperty("area").objectReferenceValue = area;
         so.FindProperty("worldRotation").objectReferenceValue = area.worldRotation;
         so.FindProperty("caption").stringValue = caption;
         so.ApplyModifiedPropertiesWithoutUndo();
+
+        float wallFace = stage == 1 ? Half - 0.02f : -Half + 0.02f;
+        var trailSlab = Cube(root, "Memory trail slab " + index.ToString("00"),
+            new Vector3(wallFace, position.y, position.z), new Vector3(0.045f, 0.42f, 1.15f),
+            stage == 1 ? p.memory : p.memoryCool, false);
+        var trailLight = trailSlab.AddComponent<Light>();
+        trailLight.type = LightType.Point;
+        trailLight.color = stage == 1 ? new Color(1f, 0.68f, 0.28f) : new Color(0.48f, 1f, 0.72f);
+        trailLight.intensity = 0.55f;
+        trailLight.range = 3.2f;
+        trailLight.shadows = LightShadows.None;
+        var trailSettings = new SerializedObject(memory);
+        trailSettings.FindProperty("trailRenderer").objectReferenceValue = trailSlab.GetComponent<Renderer>();
+        trailSettings.FindProperty("trailLight").objectReferenceValue = trailLight;
+        trailSettings.FindProperty("trailEmissionColor").colorValue = stage == 1
+            ? new Color(1f, 0.55f, 0.16f)
+            : new Color(0.32f, 1f, 0.62f);
+        trailSettings.ApplyModifiedPropertiesWithoutUndo();
 
         for (int i = 0; i < 4; i++)
         {
@@ -338,15 +345,15 @@ public static class RebuildOutOfPlaceLevels
         var light = beacon.AddComponent<Light>();
         light.type = LightType.Point;
         light.color = stage == 1 ? new Color(1f, 0.67f, 0.32f) : new Color(0.43f, 0.83f, 0.7f);
-        light.intensity = 4f;
-        light.range = 10f;
+        light.intensity = 2.2f;
+        light.range = 8f;
         light.shadows = LightShadows.None;
     }
 
     private static Transform BuildTurnDais(Transform parent, Palette p, float roomX, int stage)
     {
         float side = stage == 1 ? 1f : -1f;
-        Vector3 center = new Vector3(roomX + side * (Half - 1f), -0.12f, -12f);
+        Vector3 center = new Vector3(roomX + side * Half, -0.12f, -12f);
         var dais = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         dais.name = stage == 1 ? "Stable turn dais — right" : "Stable turn dais — left";
         dais.transform.SetParent(parent, false);
@@ -377,22 +384,11 @@ public static class RebuildOutOfPlaceLevels
 
     private static void AddDecor(Transform root, Palette p, int stage)
     {
-        // A quiet visual language: repeated brass seams, tall empty frames, low benches and brittle growth.
         for (int side = -1; side <= 1; side += 2)
         {
-            for (int z = -5; z <= 7; z += 6)
-            {
-                float x = side * 12.3f;
-                Cube(root, "Tall brass frame", new Vector3(x, 8f, z), new Vector3(0.18f, 10f, 0.2f), p.brass, false);
-                Cube(root, "Frame crossbar", new Vector3(x, 11f, z), new Vector3(0.28f, 0.18f, 3.3f), p.brass, false);
-            }
-        }
-
-        for (int side = -1; side <= 1; side += 2)
-        {
-            Cube(root, "Quiet bench seat", new Vector3(side * 7.4f, 0.72f, -8.4f), new Vector3(3.2f, 0.22f, 1.05f), p.wood);
+            Cube(root, "Quiet bench seat", new Vector3(side * 7.4f, 0.72f, -9.25f), new Vector3(3.2f, 0.22f, 1.05f), p.wood);
             for (int leg = -1; leg <= 1; leg += 2)
-                Cube(root, "Bench leg", new Vector3(side * 7.4f + leg * 1.1f, 0.35f, -8.4f), new Vector3(0.18f, 0.75f, 0.18f), p.brass, false);
+                Cube(root, "Bench leg", new Vector3(side * 7.4f + leg * 1.1f, 0.35f, -9.25f), new Vector3(0.18f, 0.75f, 0.18f), p.brass, false);
         }
 
         for (int i = 0; i < 8; i++)
@@ -402,24 +398,10 @@ public static class RebuildOutOfPlaceLevels
             AddPlant(root, p, new Vector3(x, 0f, z), i % 3);
         }
 
-        // Hanging remnants silhouette against the bright glazed canopy.
-        for (int i = 0; i < 9; i++)
-        {
-            float x = -12f + i * 3f;
-            var strip = Cube(root, stage == 1 ? "Suspended index ribbon" : "Hanging greenhouse root",
-                new Vector3(x, 12.8f, (i % 2 == 0) ? -4f : 4f), new Vector3(0.13f, 2.6f, 0.16f),
-                i % 2 == 0 ? p.moss : p.paper, false);
-            strip.transform.localRotation = Quaternion.Euler(0f, 0f, (i % 2 == 0 ? 1 : -1) * 8f);
-        }
-
         var plaque = Cube(root, "Level title plaque", new Vector3(-10f, 8.5f, -Half + 0.42f), new Vector3(8f, 2.4f, 0.12f), p.voidMaterial, false);
         AddWorldText(root, stage == 1 ? "THE DROWNED INDEX\nSOME PAGES ARE STILL WET" : "THE CONSERVATORY\nIT GREW AROUND THE SILENCE",
             plaque.transform.localPosition + new Vector3(0f, 0.15f, 0.12f), Quaternion.identity, p.paper, 0.48f, new Vector2(7.3f, 2f));
 
-        for (int i = 0; i < 3; i++)
-        {
-            Cube(root, "Memory trail inlay", new Vector3(0f, 0.025f, -7f + i * 3.2f), new Vector3(0.38f, 0.05f, 1.5f), p.memory, false);
-        }
     }
 
     private static void AddPlant(Transform parent, Palette p, Vector3 basePosition, int variation)
@@ -454,28 +436,29 @@ public static class RebuildOutOfPlaceLevels
         }
     }
 
-    private static void BuildGlassLights(Transform root, Palette p, int stage)
+private static void BuildGlassLights(Transform root, Palette p, int stage)
     {
+        const float ribZ = 0f;
         for (int i = 0; i < 5; i++)
         {
             float x = -10f + i * 5f;
-            float z = stage == 1 ? -3f : 3f;
-            Cube(root, "Aged brass pendant rim", new Vector3(x, 13.45f, z), new Vector3(1.05f, 0.14f, 0.85f), p.brass, false);
+            Cube(root, "Pendant suspension — attached to canopy", new Vector3(x, 12.82f, ribZ), new Vector3(0.045f, 1.15f, 0.045f), p.brass, false);
+            Cube(root, "Aged brass pendant rim", new Vector3(x, 12.22f, ribZ), new Vector3(1.05f, 0.14f, 0.85f), p.brass, false);
             var aperture = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             aperture.name = "Warm glass pendant";
             aperture.transform.SetParent(root, false);
-            aperture.transform.localPosition = new Vector3(x, 13.31f, z);
+            aperture.transform.localPosition = new Vector3(x, 12.08f, ribZ);
             aperture.transform.localScale = new Vector3(0.7f, 0.18f, 0.55f);
             aperture.GetComponent<MeshRenderer>().sharedMaterial = stage == 1 ? p.halo : p.haloCool;
             UnityEngine.Object.DestroyImmediate(aperture.GetComponent<Collider>());
 
             var lightObject = new GameObject("Warm aperture light");
             lightObject.transform.SetParent(root, false);
-            lightObject.transform.localPosition = new Vector3(x, 13.1f, z);
+            lightObject.transform.localPosition = new Vector3(x, 11.9f, ribZ);
             var light = lightObject.AddComponent<Light>();
             light.type = LightType.Point;
-            light.range = 18f;
-            light.intensity = 3.5f;
+            light.range = 12f;
+            light.intensity = 1.25f;
             light.color = stage == 1 ? new Color(1f, 0.76f, 0.52f) : new Color(0.47f, 0.78f, 0.65f);
             light.shadows = LightShadows.None;
         }
@@ -521,21 +504,22 @@ public static class RebuildOutOfPlaceLevels
     private static void ConfigureLightStory(Palette p)
     {
         RenderSettings.fog = true;
-        RenderSettings.fogColor = new Color(0.27f, 0.34f, 0.31f);
+        RenderSettings.fogColor = new Color(0.34f, 0.42f, 0.38f);
         RenderSettings.fogMode = FogMode.ExponentialSquared;
-        RenderSettings.fogDensity = 0.0028f;
+        RenderSettings.fogDensity = 0.0016f;
         RenderSettings.ambientMode = AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = new Color(0.62f, 0.72f, 0.67f);
-        RenderSettings.ambientEquatorColor = new Color(0.43f, 0.5f, 0.43f);
-        RenderSettings.ambientGroundColor = new Color(0.22f, 0.26f, 0.21f);
-        RenderSettings.ambientIntensity = 1.65f;
+        RenderSettings.ambientSkyColor = new Color(0.72f, 0.79f, 0.75f);
+        RenderSettings.ambientEquatorColor = new Color(0.52f, 0.59f, 0.53f);
+        RenderSettings.ambientGroundColor = new Color(0.31f, 0.35f, 0.29f);
+        RenderSettings.ambientIntensity = 1.25f;
         var lights = UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude);
         foreach (var light in lights)
         {
             if (light.type != LightType.Directional) continue;
             light.color = new Color(1f, 0.82f, 0.62f);
-            light.intensity = 2.45f;
+            light.intensity = 1.35f;
             light.shadows = LightShadows.Soft;
+            light.shadowStrength = 0.3f;
             light.transform.rotation = Quaternion.Euler(42f, -28f, 0f);
             break;
         }

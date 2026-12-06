@@ -16,9 +16,12 @@ public sealed class SliceCameraLook : MonoBehaviour
 
     private void Awake()
     {
+        var controller = GetComponent<StarterAssets.ThirdPersonController>();
+        if (controller != null)
+            controller.LockCameraPosition = true;
+
         if (target == null)
         {
-            var controller = GetComponent<StarterAssets.ThirdPersonController>();
             if (controller != null && controller.CinemachineCameraTarget != null)
                 target = controller.CinemachineCameraTarget.transform;
         }

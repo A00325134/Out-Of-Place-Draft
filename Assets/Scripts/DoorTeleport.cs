@@ -10,6 +10,7 @@ public class DoorTeleport : MonoBehaviour
     [Header("References")]
     public WorldRotation worldRotation;
     public Transform destination;
+    public RotationArea destinationArea;
     public ScreenFader screenFader;
 
     [Header("Rotation Gate")]
@@ -70,35 +71,37 @@ public class DoorTeleport : MonoBehaviour
 
     private void Update()
     {
+        if (Keyboard.current != null &&
+            Keyboard.current.vKey.wasPressedThisFrame)
+            TryTeleport();
+    }
+
+    public bool TryTeleport()
+    {
         if (!playerInside ||
             isTeleporting ||
             worldRotation == null ||
             worldRotation.player == null ||
             destination == null ||
             worldRotation.IsBusy)
-            return;
+            return false;
 
-        if (Keyboard.current != null &&
-            Keyboard.current.vKey.wasPressedThisFrame)
+        RotationArea area = worldRotation.CurrentArea;
+        int memories = area != null ? area.CollectedMemoryFragments : 0;
+        if (memories < memoryFragmentsRequired)
         {
-            RotationArea area = worldRotation.CurrentArea;
-            int memories = area != null ? area.CollectedMemoryFragments : 0;
-            if (memories < memoryFragmentsRequired)
-            {
-                if (rotationHUD != null)
-                    rotationHUD.ShowHint($"The threshold needs {memoryFragmentsRequired - memories} more memory fragment(s).");
-                return;
-            }
-
-            if (worldRotation.RotationsUsedInArea < rotationsRequired)
-            {
-                if (rotationHUD != null)
-                    rotationHUD.ShowHint(lockedMessage);
-                return;
-            }
-
-            StartCoroutine(TeleportSequence());
+            rotationHUD?.ShowHint($"The threshold needs {memoryFragmentsRequired - memories} more memory fragment(s).");
+            return false;
         }
+
+        if (worldRotation.RotationsUsedInArea < rotationsRequired)
+        {
+            rotationHUD?.ShowHint(lockedMessage);
+            return false;
+        }
+
+        StartCoroutine(TeleportSequence());
+        return true;
     }
 
     private IEnumerator TeleportSequence()
@@ -151,6 +154,9 @@ public class DoorTeleport : MonoBehaviour
             destination.position,
             destination.rotation
         );
+
+        if (destinationArea != null)
+            worldRotation.EnterRotationArea(destinationArea);
 
         var cameraLook = player.GetComponentInChildren<SliceCameraLook>(true);
         if (cameraLook != null)

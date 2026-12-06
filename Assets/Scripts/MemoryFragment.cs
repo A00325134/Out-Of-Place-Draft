@@ -8,9 +8,14 @@ public sealed class MemoryFragment : MonoBehaviour
     [SerializeField, TextArea(1, 2)] private string caption;
     [SerializeField] private float bobHeight = 0.14f;
     [SerializeField] private float spinSpeed = 32f;
+    [SerializeField] private Renderer trailRenderer;
+    [SerializeField] private Light trailLight;
+    [SerializeField] private Color trailEmissionColor = Color.white;
 
     private Vector3 startPosition;
     private bool collected;
+    private MaterialPropertyBlock trailProperties;
+    private float trailPhase;
 
     private void Awake()
     {
@@ -20,6 +25,8 @@ public sealed class MemoryFragment : MonoBehaviour
         if (worldRotation == null)
             worldRotation = FindAnyObjectByType<WorldRotation>();
         startPosition = transform.localPosition;
+        trailProperties = new MaterialPropertyBlock();
+        trailPhase = Random.value * Mathf.PI * 2f;
     }
 
     private void Update()
@@ -30,6 +37,7 @@ public sealed class MemoryFragment : MonoBehaviour
         transform.Rotate(Vector3.up, spinSpeed * Time.deltaTime, Space.Self);
         transform.localPosition = startPosition + Vector3.up *
             (Mathf.Sin(Time.time * 1.7f + startPosition.x * 0.31f + startPosition.z * 0.17f) * bobHeight);
+        UpdateTrail(true);
     }
 
     private void OnTriggerEnter(Collider other)
@@ -39,6 +47,7 @@ public sealed class MemoryFragment : MonoBehaviour
 
         collected = true;
         area.CollectMemoryFragment();
+        UpdateTrail(false);
         var hud = FindAnyObjectByType<RotationHUD>();
         if (hud != null && !string.IsNullOrWhiteSpace(caption))
             hud.ShowHint(caption);
@@ -49,7 +58,28 @@ public sealed class MemoryFragment : MonoBehaviour
     {
         collected = false;
         transform.localPosition = startPosition;
+        UpdateTrail(true);
         gameObject.SetActive(true);
+    }
+
+    private void UpdateTrail(bool active)
+    {
+        float pulse = active
+            ? 0.45f + 0.55f * (0.5f + 0.5f * Mathf.Sin(Time.time * 2f + trailPhase))
+            : 0.025f;
+
+        if (trailRenderer != null)
+        {
+            trailRenderer.GetPropertyBlock(trailProperties);
+            trailProperties.SetColor("_EmissionColor", trailEmissionColor * pulse);
+            trailRenderer.SetPropertyBlock(trailProperties);
+        }
+
+        if (trailLight != null)
+        {
+            trailLight.enabled = active;
+            trailLight.intensity = 0.25f + pulse * 0.55f;
+        }
     }
 
     private bool IsPlayer(Collider other)

@@ -5,24 +5,16 @@ using UnityEngine.UI;
 /// <summary>Compact field-note HUD driven by the active rotation area.</summary>
 public class RotationHUD : MonoBehaviour
 {
-    private static readonly string[] DirectionNames = { "Q LEFT", "E RIGHT", "R FORWARD", "F BACK" };
     private static readonly Color Ink = new Color(0.045f, 0.075f, 0.075f, 0.94f);
     private static readonly Color Paper = new Color(0.88f, 0.84f, 0.72f, 1f);
     private static readonly Color Muted = new Color(0.57f, 0.66f, 0.61f, 1f);
     private static readonly Color Signal = new Color(0.89f, 0.68f, 0.34f, 1f);
-    private static readonly Color Locked = new Color(0.39f, 0.45f, 0.41f, 1f);
 
     private WorldRotation worldRotation;
     private TMP_Text roomText;
-    private TMP_Text objectiveText;
-    private TMP_Text countText;
     private TMP_Text memoryText;
     private TMP_Text hintText;
     private GameObject endingCard;
-    private TMP_Text[] directionText = new TMP_Text[4];
-    private Image[] directionCards = new Image[4];
-    private TMP_Text[] objectiveStepText = new TMP_Text[4];
-    private Image[] objectiveStepCards = new Image[4];
     private float nextRefresh;
     private float hintUntil;
     private string transientHint;
@@ -68,46 +60,15 @@ public class RotationHUD : MonoBehaviour
         scaler.referenceResolution = new Vector2(1920, 1080);
         scaler.matchWidthOrHeight = 0.5f;
 
-        // Small, glanceable panels leave most of the view open for navigation.
         var status = MakePanel(canvasObject.transform, "Room status", new Vector2(0, 1), new Vector2(0, 1),
-            new Vector2(24, -24), new Vector2(350, 96), Ink);
-        AddText(status, "OUT OF PLACE   /   ROOM", 12, Muted, new Vector2(14, -10), new Vector2(320, 18), FontStyles.Bold);
-        AddText(status, "01   /   THE DROWNED INDEX", 17, Paper, new Vector2(14, -32), new Vector2(320, 25), FontStyles.Bold, out roomText);
-        AddText(status, "MEMORIES  0 / 3     TURNS  1", 13, Signal, new Vector2(14, -65), new Vector2(320, 20), FontStyles.Bold, out memoryText);
-        countText = memoryText;
+            new Vector2(20, -20), new Vector2(300, 64), Ink);
+        AddText(status, "01   /   THE DROWNED INDEX", 15, Paper,
+            new Vector2(12, -9), new Vector2(276, 22), FontStyles.Bold, out roomText);
+        AddText(status, "MEMORIES   0 / 3", 12, Signal,
+            new Vector2(12, -36), new Vector2(276, 18), FontStyles.Bold, out memoryText);
 
-        var controls = MakePanel(canvasObject.transform, "Rotation status", new Vector2(0, 1), new Vector2(0, 1),
-            new Vector2(24, -132), new Vector2(350, 110), Ink);
-        AddText(controls, "ROTATIONS   /   Q E R F", 12, Muted,
-            new Vector2(14, -10), new Vector2(320, 18), FontStyles.Bold);
-        string[] keys = { "Q", "E", "R", "F" };
-        for (int i = 0; i < 4; i++)
-        {
-            AddText(controls, DirectionNames[i] + "  LOCKED", 11, Locked,
-                new Vector2(14 + (i % 2) * 165, -37 - (i / 2) * 29), new Vector2(155, 20), FontStyles.Bold, out directionText[i]);
-            directionCards[i] = null;
-        }
-        var routePanel = MakePanel(canvasObject.transform, "Level route panel", Vector2.one, Vector2.one,
-            new Vector2(-24, -24), new Vector2(390, 285), Ink);
-        AddText(routePanel, "YOUR WAY THROUGH", 17, Signal,
-            new Vector2(16, -14), new Vector2(350, 24), FontStyles.Bold);
-        AddText(routePanel, "Find the compass. Lower the wall, gather the three memories, then cross.", 12, Paper,
-            new Vector2(16, -40), new Vector2(350, 40), FontStyles.Normal, out objectiveText);
-        for (int i = 0; i < objectiveStepText.Length; i++)
-        {
-            var row = MakePanel(routePanel, "Route step " + (i + 1), Vector2.zero, Vector2.zero,
-                new Vector2(16, 154 - i * 48), new Vector2(358, 40), new Color(0.09f, 0.14f, 0.13f, 0.98f));
-            objectiveStepCards[i] = row.GetComponent<Image>();
-            AddText(row, "", 12, Muted, new Vector2(10, -6), new Vector2(338, 28),
-                FontStyles.Normal, out objectiveStepText[i]);
-        }
-
-        hintText = AddText(canvasObject.transform, "", 18, Paper, new Vector2(0.5f, 0), new Vector2(0.5f, 0),
-            new Vector2(0, 38), new Vector2(620, 38), FontStyles.Bold);
-        var hintBg = MakePanel(canvasObject.transform, "Prompt backing", new Vector2(0.5f, 0), new Vector2(0.5f, 0),
-            new Vector2(0, 34), new Vector2(640, 46), new Color(Ink.r, Ink.g, Ink.b, 0.88f));
-        hintBg.transform.SetAsFirstSibling();
-        hintText.transform.SetAsLastSibling();
+        hintText = AddText(canvasObject.transform, "", 15, Paper, new Vector2(0.5f, 0), new Vector2(0.5f, 0),
+            new Vector2(0, 26), new Vector2(720, 30), FontStyles.Bold);
 
         endingCard = new GameObject("Memory restored", typeof(RectTransform), typeof(Image));
         endingCard.transform.SetParent(canvasObject.transform, false);
@@ -117,15 +78,12 @@ public class RotationHUD : MonoBehaviour
         endingRect.offsetMin = Vector2.zero;
         endingRect.offsetMax = Vector2.zero;
         endingCard.GetComponent<Image>().color = new Color(Ink.r, Ink.g, Ink.b, 0.97f);
-        AddText(endingCard.transform, "OUT OF PLACE    /    A SHORT JOURNEY", 20, Signal,
-            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-300, 82),
-            new Vector2(600, 34), FontStyles.Bold);
-        AddText(endingCard.transform, "THE ROOM LET GO", 42, Paper,
+        AddText(endingCard.transform, "THE ROOM LET GO", 36, Paper,
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-300, 12),
             new Vector2(600, 60), FontStyles.Bold);
-        AddText(endingCard.transform, "You turned the quiet places until they made a way home.\n\nThe story can keep growing from here.",
-            23, Muted, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-300, -64),
-            new Vector2(600, 110), FontStyles.Normal);
+        AddText(endingCard.transform, "Some places only open when remembered.\n\nA   /   RETURN TO THE FIRST ROOM",
+            19, Muted, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-300, -42),
+            new Vector2(600, 74), FontStyles.Normal);
         endingCard.SetActive(false);
     }
 
@@ -135,6 +93,12 @@ public class RotationHUD : MonoBehaviour
             endingCard.SetActive(true);
     }
 
+    public void HideEnding()
+    {
+        if (endingCard != null)
+            endingCard.SetActive(false);
+    }
+
     private void Refresh()
     {
         if (worldRotation == null || roomText == null)
@@ -142,87 +106,11 @@ public class RotationHUD : MonoBehaviour
 
         RotationArea area = worldRotation.CurrentArea;
         if (area != null)
-        {
             roomText.text = area.areaTitle;
-            objectiveText.text = area.objective;
-        }
-
-        var flags = worldRotation.allowedRotations;
-        WorldRotation.RotationDirection[] directions =
-        {
-            WorldRotation.RotationDirection.Left,
-            WorldRotation.RotationDirection.Right,
-            WorldRotation.RotationDirection.Forward,
-            WorldRotation.RotationDirection.Backward
-        };
-
-        for (int i = 0; i < directions.Length; i++)
-        {
-            bool allowed = (flags & directions[i]) != 0;
-            bool spent = worldRotation.RotationsRemaining == 0;
-            string state = !allowed ? "LOCKED" : spent ? "USED" :
-                area != null && !area.IsPlayerAtRotationAnchor(worldRotation.player) ? "GO TO DAIS" : "READY";
-            directionText[i].text = DirectionNames[i] + "  " + state;
-            directionText[i].color = !allowed ? Locked : spent ? Muted : Signal;
-            if (directionCards[i] != null)
-                directionCards[i].color = !allowed
-                    ? new Color(0.075f, 0.105f, 0.10f, 0.92f)
-                    : spent ? new Color(0.10f, 0.12f, 0.11f, 0.94f)
-                    : new Color(0.16f, 0.18f, 0.14f, 0.98f);
-        }
-
-        string turns = worldRotation.RotationsRemaining < 0 ? "UNLIMITED" : worldRotation.RotationsRemaining.ToString();
         memoryText.text = area == null
-            ? $"MEMORIES  —     TURNS  {turns}"
-            : $"MEMORIES  {area.CollectedMemoryFragments} / {area.requiredMemoryFragments}     TURNS  {turns}";
-
-        RefreshObjectives(area);
-
+            ? "MEMORIES   —"
+            : $"MEMORIES   {area.CollectedMemoryFragments} / {area.requiredMemoryFragments}";
         RefreshHint();
-    }
-
-    private void RefreshObjectives(RotationArea area)
-    {
-        for (int i = 0; i < objectiveStepText.Length; i++)
-        {
-            if (area == null || area.orderedObjectives == null || i >= area.orderedObjectives.Length || area.orderedObjectives[i] == null)
-            {
-                objectiveStepText[i].text = "";
-                objectiveStepCards[i].enabled = false;
-                continue;
-            }
-
-            objectiveStepCards[i].enabled = true;
-            var step = area.orderedObjectives[i];
-            bool complete = IsObjectiveComplete(area, step);
-            bool current = !complete;
-            for (int previous = 0; previous < i; previous++)
-            {
-                var previousStep = area.orderedObjectives[previous];
-                if (previousStep == null) continue;
-                bool previousComplete = IsObjectiveComplete(area, previousStep);
-                if (!previousComplete)
-                {
-                    current = false;
-                    break;
-                }
-            }
-
-            string marker = complete ? "✓" : current ? "›" : "·";
-            objectiveStepText[i].text = $"{marker}   {i + 1:00}   {step.description}";
-            objectiveStepText[i].color = complete ? Muted : current ? Paper : Muted;
-            objectiveStepText[i].fontStyle = complete ? FontStyles.Strikethrough : FontStyles.Normal;
-            objectiveStepCards[i].color = current
-                ? new Color(0.18f, 0.19f, 0.14f, 1f)
-                : new Color(0.09f, 0.14f, 0.13f, 0.92f);
-        }
-    }
-
-    private bool IsObjectiveComplete(RotationArea area, RotationArea.ObjectiveMilestone step)
-    {
-        return worldRotation.RotationsUsedInArea >= step.rotationsRequired &&
-               area.CollectedMemoryFragments >= step.memoriesRequired &&
-               (!step.rotationAnchorRequired || area.HasReachedRotationAnchor);
     }
 
     private void RefreshHint()
@@ -240,7 +128,7 @@ public class RotationHUD : MonoBehaviour
         RotationArea area = worldRotation.CurrentArea;
         if (area == null)
         {
-            hintText.text = "WASD MOVE   ·   FIND THE BRASS TURN MARK";
+            hintText.text = "WASD  MOVE     MOUSE  LOOK";
             hintText.color = Paper;
             return;
         }
@@ -248,17 +136,17 @@ public class RotationHUD : MonoBehaviour
         if (area.CollectedMemoryFragments < area.requiredMemoryFragments)
         {
             hintText.text = !area.IsPlayerAtRotationAnchor(worldRotation.player)
-                ? "REACH THE BRASS COMPASS   ·   ROTATION WORKS FROM THE DAIS"
+                ? "FOLLOW THE BRASS INLAY TO THE COMPASS"
                 : worldRotation.RotationsUsedInArea == 0
-                    ? ((area.allowedRotations & WorldRotation.RotationDirection.Right) != 0 ? "E   LOWER THE WALL   ·   STEP ONTO THE FOLDED SHELVES" : "Q   LOWER THE WALL   ·   STEP ONTO THE FOLDED TRELLIS")
-                    : "FOLLOW THE TURNED WALL   ·   FIND THE THREE MEMORY LIGHTS";
+                    ? ((area.allowedRotations & WorldRotation.RotationDirection.Right) != 0 ? "E   /   LOWER THE WALL" : "Q   /   LOWER THE WALL")
+                    : "FOLLOW THE LIT SLABS TO THE MEMORIES";
             hintText.color = Signal;
             return;
         }
 
         hintText.text = worldRotation.RotationsUsedInArea == 0
-            ? "THE PASSAGE IS VISIBLE   ·   TURN TO LAY ITS WALL DOWN"
-            : "MEMORIES GATHERED   ·   CROSS THE OPEN THRESHOLD";
+            ? "TURN THE WALL TO OPEN THE WAY"
+            : "THE DOORWAY IS OPEN";
         hintText.color = Paper;
     }
 

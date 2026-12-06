@@ -15,7 +15,9 @@ Deep jade `#304C47`, worn floor `#42574F`, aged timber `#574733`, old paper `#C2
 
 ## Lighting and composition
 
-Keep the roof broken open so daylight and the room’s tall scale remain visible. Use a soft warm key light, cool ambient fill, low fog, and small pools of colored light at story objects. Preserve a clear silhouette for the fixed threshold and the turned wall route. Keep the HUD light and pushed to the screen edges.
+Keep the roof broken open so daylight and the room’s tall scale remain visible. Use a soft warm key light, cool ambient fill, restrained fog, and small pools of colored light at story objects. The still pools are level with the galleries and act as safe crossings; the turned wall remains the visual route to each memory. Three small memory slabs are inset into that wall, become floor markers when it turns, and dim as each memory is collected. Keep the HUD to a quiet room label, memory count, and one short prompt.
+
+The player already uses the Starter Assets humanoid `Armature.fbx` with a Humanoid Avatar and the `StarterAssetsThirdPerson` Animator Controller. Keep that working rig in place unless replacing it with another compatible humanoid model.
 
 ## Asset sourcing / import notes
 

@@ -141,13 +141,7 @@ public class WorldRotation : MonoBehaviour
             return;
         }
 
-        if (IsBusy ||
-            worldRoot == null ||
-            player == null ||
-            cameraTransform == null)
-            return;
-
-        if (rotationsRemaining == 0)
+        if (IsBusy || rotationsRemaining == 0)
             return;
 
         bool rotateLeft =
@@ -166,46 +160,54 @@ public class WorldRotation : MonoBehaviour
             rotateBackwardAction != null &&
             rotateBackwardAction.action.WasPressedThisFrame();
 
-        if (rotateLeft &&
-            IsRotationAllowed(RotationDirection.Left))
+        if (rotateLeft)
         {
-            StartCoroutine(
-                RotateWorld(GetSnappedFacing(), rotationAngle)
-            );
+            TryRotate(RotationDirection.Left);
             return;
         }
 
-        if (rotateRight &&
-            IsRotationAllowed(RotationDirection.Right))
+        if (rotateRight)
         {
-            StartCoroutine(
-                RotateWorld(GetSnappedFacing(), -rotationAngle)
-            );
+            TryRotate(RotationDirection.Right);
             return;
         }
 
-        if (rotateForward &&
-            IsRotationAllowed(RotationDirection.Forward))
+        if (rotateForward)
         {
-            Vector3 facing = GetSnappedFacing();
-            Vector3 axis = Vector3.Cross(Vector3.up, facing);
-
-            StartCoroutine(
-                RotateWorld(axis, rotationAngle)
-            );
+            TryRotate(RotationDirection.Forward);
             return;
         }
 
-        if (rotateBackward &&
-            IsRotationAllowed(RotationDirection.Backward))
-        {
-            Vector3 facing = GetSnappedFacing();
-            Vector3 axis = Vector3.Cross(Vector3.up, facing);
+        if (rotateBackward)
+            TryRotate(RotationDirection.Backward);
+    }
 
-            StartCoroutine(
-                RotateWorld(axis, -rotationAngle)
-            );
+    public bool TryRotate(RotationDirection direction)
+    {
+        if (IsBusy ||
+            worldRoot == null ||
+            player == null ||
+            cameraTransform == null ||
+            (direction != RotationDirection.Left &&
+             direction != RotationDirection.Right &&
+             direction != RotationDirection.Forward &&
+             direction != RotationDirection.Backward) ||
+            !IsRotationAllowed(direction))
+            return false;
+
+        Vector3 facing = GetSnappedFacing();
+        Vector3 axis = facing;
+        float angle = direction == RotationDirection.Left ? rotationAngle : -rotationAngle;
+
+        if (direction == RotationDirection.Forward ||
+            direction == RotationDirection.Backward)
+        {
+            axis = Vector3.Cross(Vector3.up, facing);
+            angle = direction == RotationDirection.Forward ? rotationAngle : -rotationAngle;
         }
+
+        StartCoroutine(RotateWorld(axis, angle));
+        return true;
     }
 
     private bool IsRotationAllowed(
@@ -488,8 +490,14 @@ public class WorldRotation : MonoBehaviour
         foreach (RotationArea area in areas)
             area.ResetAreaState();
 
-        foreach (MemoryFragment fragment in FindObjectsByType<MemoryFragment>())
+        foreach (MemoryFragment fragment in FindObjectsByType<MemoryFragment>(
+                     FindObjectsInactive.Include))
             fragment.ResetFragment();
+
+        foreach (LevelEnding ending in FindObjectsByType<LevelEnding>())
+            ending.ResetEnding();
+
+        GetComponent<RotationHUD>()?.HideEnding();
 
         SetRotationRules(
             startingAllowedRotations,
